@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BCHK 報到系統</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/docx@8.2.2/build/index.umd.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
+        body { font-family: 'Noto Sans TC', sans-serif; background-color: #f8fafc; overflow: hidden; }
+        
+        .font-arial-bold { font-family: Arial, Helvetica, sans-serif !important; font-weight: bold !important; }
+        .font-tabular { font-variant-numeric: tabular-nums; }
+        .text-primary-data { font-weight: 900; color: #0f172a; font-size: 19px; }
+        
+        .text-dark-data { font-weight: bold; color: #1e293b; font-size: 17px; }
+        .text-church-data { font-weight: 900; color: #1e293b; font-size: 17px; }
+        .text-time-green { font-weight: bold; color: #10b981; font-size: 17px; }
+
+        .custom-scrollbar::-webkit-scrollbar { width: 14px; height: 14px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 12px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #64748b; border-radius: 12px; border: 3px solid #f1f5f9; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #1e293b; }
+        
+        .stat-pulse { display: inline-block; animation: pulse-opacity 2s infinite; font-variant-numeric: tabular-nums; }
+        @keyframes pulse-opacity { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+
+        .section-header-label { 
+            color: #1e293b !important; 
+            font-size: 17px !important; 
+            font-weight: 900 !important; 
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            padding-top: 14px !important;
+            padding-bottom: 14px !important;
+            white-space: nowrap;
+        }
+        
+        #btn-admin-mode { color: #ffffff; font-size: 16px !important; font-weight: 900 !important; border: 2px solid #334155; padding: 6px 12px; border-radius: 12px; background: #1e293b; transition: all 0.2s; }
+        #btn-admin-mode:hover { background: #f43f5e; border-color: #f43f5e; }
+
+        #main-logo { opacity: 0; transition: opacity 0.2s ease-in; height: 100%; width: auto; max-width: 100%; cursor: pointer; }
+        #main-logo.loaded { opacity: 1; }
+
+        .modal-overlay { 
+            background-color: rgba(15, 23, 42, 0.85); 
+            position: fixed;
+            inset: 0;
+            z-index: 150;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-content-box { 
+            background: white;
+            border-radius: 2.5rem;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            transform: translateZ(0); 
+        }
+
+        .scan-icon-active { animation: scan-pulse 1.5s infinite; }
+        @keyframes scan-pulse { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
+
+        .data-menu { display: none; position: absolute; right: 0; top: 115%; background: white; border-radius: 14px; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2); border: 1px solid #e2e8f0; min-width: 260px; z-index: 50; padding: 4px; }
+        .data-menu.show { display: block; }
+
+        .data-menu-item { width: 100%; text-align: left; padding: 12px 16px; font-weight: 700; display: flex; align-items: center; gap: 12px; border-radius: 10px; transition: all 0.2s; color: #334155; cursor: pointer; font-size: 18px; }
+        .data-menu-item:hover { background-color: #2563eb; color: white; }
+
+        .input-locked { background-color: #fffbeb !important; border-color: #f59e0b !important; cursor: not-allowed; opacity: 0.7; }
+        .btn-activate-pulse { animation: btn-pulse 2s infinite; }
+        @keyframes btn-pulse { 0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7); } 70% { box-shadow: 0 0 0 15px rgba(245, 158, 11, 0); } 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); } }
+
+        .container-fluid { width: 100%; max-width: 1440px; margin-left: auto; margin-right: auto; padding-left: 1.5rem; padding-right: 1.5rem; }
+        
+        .col-idx { width: 70px; text-align: center; }
+        .col-name { width: 150px; }
+        .col-id { width: 160px; }
+        .col-code { width: 110px; text-align: center; } 
+        .col-church { width: auto; min-width: 220px; }
+        .col-status { width: 130px; text-align: center; }
+        .col-time { width: 280px; }
+
+        .btn-cancel-checkin { padding: 8px 14px; font-size: 14px; font-weight: 900 !important; background-color: #fee2e2; color: #ef4444; border-radius: 10px; border: 1px solid #fecaca; transition: all 0.2s; white-space: nowrap; min-width: 60px; }
+        .btn-cancel-checkin:hover { background-color: #ef4444; color: white; border-color: #ef4444; }
+        
+        .status-highlight-green { color: #059669 !important; font-weight: 900 !important; }
+        .status-highlight-gray { color: #94a3b8 !important; font-weight: 900 !important; }
+
+        .stat-card-modern { background: white; border: 1px solid #e2e8f0; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 0.5rem 1rem; border-radius: 1.25rem; height: 90px; }
+        .stat-card-label { color: #0f172a; font-size: 18px !important; font-weight: 900; margin-bottom: 2px; display: flex; align-items: center; gap: 8px; }
+        .stat-card-value { font-size: 24pt !important; font-family: Arial, sans-serif; font-weight: bold !important; line-height: 1; letter-spacing: -0.02em; min-width: 2ch; text-align: center; }
+
+        .tab-btn { transition: all 0.2s; border-bottom: 4px solid transparent; font-weight: 900; height: 100%; display: flex; align-items: center; gap: 8px; }
+        .tab-btn.active { border-bottom-color: #2563eb; color: #2563eb; background: #eff6ff; }
+
+        .app-copyright { background: #ffffff; color: #94a3b8; padding: 12px; text-align: center; font-size: 14px; font-weight: 700; border-top: 1px solid #f1f5f9; }
+        .hint-label { font-size: 11px; font-weight: 900; text-transform: uppercase; color: #94a3b8; margin-top: 4px; }
+
+        .fullscreen-modal { position: fixed; inset: 0; background: white; z-index: 200; display: none; flex-direction: column; }
+        .fullscreen-modal.show { display: flex; }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            75% { transform: translateX(10px); }
+        }
+
+        .live-dot { position: relative; display: flex; height: 12px; width: 12px; }
+        .live-dot-ping { animation: ping 1.5s cubic-bezier(0, 0, 0.2, 1) infinite; position: absolute; display: inline-flex; height: 100%; width: 100%; border-radius: 9999px; background-color: #3b82f6; opacity: 0.75; }
+        .live-dot-inner { position: relative; display: inline-flex; border-radius: 9999px; height: 12px; width: 12px; background-color: #2563eb; }
+        @keyframes ping {
+            75%, 100% { transform: scale(2.5); opacity: 0; }
+        }
+
+        .filter-select {
+            appearance: none;
+            background-color: #eff6ff;
+            border: 2px solid transparent;
+            border-radius: 12px;
+            padding: 8px 32px 8px 16px;
+            font-weight: 900;
+            color: #2563eb;
+            cursor: pointer;
+            transition: all 0.2s;
+            outline: none;
+        }
+        .filter-select:hover { background-color: #dbeafe; }
+        .filter-select:focus { border-color: #3b82f6; background-color: #ffffff; }
+
+        /* 教會統計專屬樣式 */
+        .church-search-container {
+            display: none;
+            align-items: center;
+            gap: 12px;
+        }
+        .church-search-container.show {
+            display: flex;
+        }
+
+        /* 簡潔版統計咭片樣式 */
+        .simple-church-card {
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 1.25rem;
+            padding: 1.25rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            transition: all 0.2s;
+            box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+        }
+        .simple-church-card:hover {
+            border-color: #3b82f6;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+        .simple-church-card .code-badge {
+            display: inline-block;
+            background: #f1f5f9;
+            color: #475569;
+            font-weight: 900;
+            font-size: 13px;
+            padding: 2px 10px;
+            border-radius: 8px;
+            width: fit-content;
+        }
+        .simple-church-card .church-name {
+            font-size: 1.25rem;
+            font-weight: 900;
+            color: #0f172a;
+            white-space: nowrap;
+            overflow: hidden;
+            text-ellipsis: ellipsis;
+        }
+        .simple-church-card .attend-count {
+            display: flex;
+            align-items: baseline;
+            gap: 4px;
+            margin-top: 4px;
+        }
+        .simple-church-card .count-number {
+            font-size: 1.75rem;
+            font-weight: 900;
+            color: #2563eb;
+            font-family: Arial, sans-serif;
+        }
+        .simple-church-card .count-label {
+            font-size: 14px;
+            font-weight: 900;
+            color: #64748b;
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col">
+    <!-- Navbar -->
+    <nav class="bg-slate-900 text-white p-4 shadow-xl flex-none z-20 h-32">
+        <div class="container-fluid flex justify-between items-center h-full">
+            <div class="flex items-center gap-8 flex-1 min-w-0 h-full">
+                <div class="relative flex-shrink-0 w-48 h-full py-2 flex items-center justify-center">
+                    <img id="main-logo" src="" alt="BCHK Logo" class="object-contain" title="雙擊可更改 Logo">
+                </div>
+                <div class="flex items-center gap-6 flex-1 min-w-0">
+                    <div class="h-12 w-[1px] bg-slate-700 flex-shrink-0"></div>
+                    <h1 id="event-title" class="text-3xl font-black text-blue-400 whitespace-nowrap overflow-hidden text-ellipsis">BCHK 報到系統</h1>
+                </div>
+            </div>
+            <div class="flex items-center gap-6 flex-shrink-0">
+                <div class="text-right leading-none font-mono font-black text-blue-400 min-w-[200px]">
+                    <div id="live-date" class="tracking-wider text-2xl font-tabular mb-1 opacity-90">-----</div>
+                    <div id="live-time" class="tracking-tighter text-3xl font-tabular">00:00:00</div>
+                </div>
+                <div class="relative">
+                    <button id="btn-data-manage" class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-3 rounded-xl font-black shadow-lg flex items-center gap-2 transition-all">
+                        <span>資料管理</span>
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                    </button>
+                    <div id="data-menu" class="data-menu">
+                        <div onclick="document.getElementById('file-input').click()" class="data-menu-item">📥 匯入名單 Excel / JSON</div>
+                        <div onclick="openDatabaseView()" class="data-menu-item">📋 查看原始名單 (資料庫)</div>
+                        <div onclick="exportToWord()" class="data-menu-item">📄 匯出 Word</div>
+                        <div onclick="exportRawData()" class="data-menu-item">💾 下載備份 JSON</div>
+                    </div>
+                </div>
+                <button id="btn-admin-mode" class="text-sm px-2">管理模式</button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="flex-1 container-fluid w-full py-4 flex flex-col gap-4 overflow-hidden">
+        <div class="flex-none grid grid-cols-12 gap-4">
+            <div class="col-span-12 lg:col-span-8 bg-white p-3 rounded-3xl shadow-sm border border-slate-200">
+                <div class="flex gap-3 items-center h-16 w-full">
+                    <div id="scan-icon" class="pl-3 pr-1 text-slate-400 flex items-center justify-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"></path><path d="M17 3h2a2 2 0 0 1 2 2v2"></path><path d="M21 17v2a2 2 0 0 1-2 2h-2"></path><path d="M7 21H5a2 2 0 0 1-2-2v-2"></path><line x1="7" y1="12" x2="17" y2="12"></line></svg>
+                    </div>
+                    <div class="flex-1 h-full flex flex-col justify-center">
+                        <input type="text" id="barcode-input" placeholder="請先啟動讀卡機..." disabled
+                            class="w-full h-full px-5 bg-slate-50 border-2 border-slate-100 rounded-2xl outline-none font-arial-bold text-xl focus:bg-white focus:border-blue-500 transition-all input-locked">
+                    </div>
+                    <div class="flex flex-col items-center">
+                        <button id="btn-activate-reader" class="bg-amber-500 text-white px-8 h-full rounded-2xl font-black text-xl hover:bg-amber-600 transition-all btn-activate-pulse">啟動</button>
+                        <span class="hint-label">[ENTER 鍵]</span>
+                    </div>
+                    <button id="btn-manual-submit" class="bg-emerald-600 text-white px-10 h-full rounded-2xl font-black text-xl hover:bg-emerald-700 transition-all hidden">確認</button>
+                </div>
+            </div>
+            <div class="col-span-12 lg:col-span-4 grid grid-cols-2 gap-4">
+                <div class="stat-card-modern">
+                    <span class="stat-card-label text-blue-600">
+                        <svg id="svg-user-icon" xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                        總人數
+                    </span>
+                    <span id="stat-checked" class="stat-card-value text-amber-500 stat-pulse font-arial-bold">0</span>
+                </div>
+                <div class="stat-card-modern">
+                    <span class="stat-card-label text-emerald-600">
+                        <span id="emoji-church-icon">⛪</span> 總教會
+                    </span>
+                    <span id="stat-church-total" class="stat-card-value text-emerald-600 font-arial-bold">0</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex-1 flex flex-col overflow-hidden bg-white rounded-3xl shadow-sm border border-slate-200">
+            <div class="px-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50 h-16">
+                <div class="flex h-full">
+                    <button id="tab-list" class="tab-btn active px-6 text-slate-600">
+                        <span class="live-dot">
+                            <span class="live-dot-ping"></span>
+                            <span class="live-dot-inner"></span>
+                        </span>
+                        <span>實時報到</span>
+                    </button>
+                    <button id="tab-stats" class="tab-btn px-6 text-slate-600">📊 教會統計</button>
+                </div>
+                <div class="flex items-center gap-4">
+                    <!-- 實時報到篩選 (僅在 list 顯示) -->
+                    <div id="list-controls" class="flex items-center gap-4">
+                        <div class="relative flex items-center gap-3">
+                            <span class="text-slate-500 font-black whitespace-nowrap">顯示範圍:</span>
+                            <div class="relative">
+                                <select id="filter-status" class="filter-select pr-10">
+                                    <option value="checked">已報到 (預設)</option>
+                                    <option value="unchecked">未報到</option>
+                                    <option value="all">全部人員</option>
+                                </select>
+                                <div class="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-blue-500">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="h-8 w-[1px] bg-slate-200 mx-2"></div>
+                        <div class="relative">
+                            <input type="text" id="search-input" placeholder="搜尋姓名/編號/教會..." class="pl-10 pr-4 py-2 bg-slate-100 rounded-xl text-lg font-black outline-none border-2 border-transparent focus:bg-white focus:border-blue-500 transition-all w-80 shadow-sm">
+                            <div class="absolute left-3 top-1/2 -translate-y-1/2 text-sky-400">🔍</div>
+                        </div>
+                    </div>
+
+                    <!-- 教會統計搜尋 (僅在 stats 顯示) -->
+                    <div id="stats-controls" class="church-search-container">
+                        <span class="text-slate-500 font-black whitespace-nowrap">搜尋教會:</span>
+                        <div class="relative">
+                            <input type="text" id="church-search-input" placeholder="搜尋教會名稱或代號..." class="pl-10 pr-4 py-2 bg-slate-100 rounded-xl text-lg font-black outline-none border-2 border-transparent focus:bg-white focus:border-blue-500 transition-all w-80 shadow-sm">
+                            <div class="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-500">🏢</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="flex-1 overflow-hidden flex flex-col">
+                <div id="content-list" class="flex-1 overflow-y-auto custom-scrollbar">
+                    <table class="w-full text-left border-collapse table-fixed">
+                        <thead class="sticky top-0 bg-white shadow-sm z-10">
+                            <tr class="border-b border-slate-200">
+                                <th class="px-4 section-header-label col-idx">序號</th>
+                                <th class="px-4 section-header-label col-name">姓名</th>
+                                <th class="px-4 section-header-label col-id font-arial-bold">編號 (ID)</th>
+                                <th class="px-4 section-header-label col-code font-arial-bold">教會代號</th>
+                                <th class="px-4 section-header-label col-church">所屬教會</th>
+                                <th class="px-4 section-header-label col-status">狀態</th>
+                                <th class="px-4 section-header-label col-time font-arial-bold">報到日期及時間</th>
+                            </tr>
+                        </thead>
+                        <tbody id="list-body" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+                <div id="content-stats" class="hidden flex-1 p-6 overflow-y-auto custom-scrollbar bg-slate-50/30">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4" id="church-stats-grid"></div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="flex-none app-copyright">© 香港浸信會聯會 版權所有 2026</footer>
+
+    <!-- Database View Modal -->
+    <div id="database-modal" class="fullscreen-modal">
+        <div class="flex-none bg-slate-900 text-white p-6 flex justify-between items-center h-24">
+            <h2 class="text-3xl font-black text-blue-400">原始名單資料庫</h2>
+            <div class="flex items-center gap-4">
+                <input type="text" id="db-search-input" placeholder="搜尋資料庫..." class="bg-slate-800 border-2 border-slate-700 px-4 py-2 rounded-xl outline-none focus:border-blue-500 w-80 font-bold">
+                <button onclick="closeDatabaseView()" class="bg-rose-600 hover:bg-rose-700 px-8 py-2 rounded-xl font-black">關閉</button>
+            </div>
+        </div>
+        <div class="flex-1 overflow-y-auto custom-scrollbar p-6 bg-slate-50">
+            <table class="w-full bg-white rounded-2xl shadow-sm border border-slate-200">
+                <thead class="bg-slate-100 border-b border-slate-200">
+                    <tr><th class="p-4 text-left font-black w-20">#</th><th class="p-4 text-left font-black">姓名</th><th class="p-4 text-left font-arial-bold">編號</th><th class="p-4 text-left font-arial-bold">教會代號</th><th class="p-4 text-left font-black">教會名稱</th><th class="p-4 text-center font-black">狀態</th></tr>
+                </thead>
+                <tbody id="db-list-body" class="divide-y divide-slate-100"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Toast Modal -->
+    <div id="toast" class="fixed inset-0 z-[300] flex items-center justify-center pointer-events-none opacity-0 transition-opacity duration-300">
+        <div class="bg-slate-900/95 text-white p-10 rounded-[40px] shadow-2xl flex flex-col items-center border border-slate-700 min-w-[500px]">
+            <div id="toast-icon" class="text-6xl mb-4">✅</div>
+            <div id="toast-title" class="text-3xl font-black mb-6 text-blue-400">報到成功</div>
+            <div class="w-full flex flex-col items-center gap-6">
+                <div id="toast-name" class="text-5xl font-black mb-2 text-white">---</div>
+                <div id="toast-church" class="text-2xl font-bold text-blue-300 mb-2">---</div>
+                <div class="grid grid-cols-2 gap-8 w-full bg-slate-800/50 p-6 rounded-3xl border border-slate-700/50">
+                    <div class="flex flex-col items-center">
+                        <span class="text-xl font-arial-bold text-slate-400">編號 (ID)</span>
+                        <span id="toast-id" class="text-4xl font-arial-bold text-amber-400">---</span>
+                    </div>
+                    <div class="flex flex-col items-center">
+                        <span class="text-xl font-arial-bold text-slate-400">教會代號</span>
+                        <span id="toast-code" class="text-4xl font-arial-bold text-emerald-400">---</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Admin Login Modal -->
+    <div id="admin-login-modal" class="hidden modal-overlay p-4">
+        <div class="modal-content-box max-w-md w-full p-8 border-t-[12px] border-slate-900 text-center">
+            <h2 class="text-3xl font-black mb-2">管理人員登入</h2>
+            <div class="space-y-4 mb-8">
+                <input type="text" id="admin-user" placeholder="帳號" class="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl outline-none focus:border-blue-500 font-bold">
+                <input type="password" id="admin-pass" placeholder="密碼" class="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl outline-none focus:border-blue-500 font-bold">
+            </div>
+            <div class="grid grid-cols-2 gap-4">
+                <button onclick="closeAdminLogin()" class="p-4 font-black border-2 border-slate-100 rounded-2xl">取消</button>
+                <button onclick="handleAdminLogin()" class="p-4 bg-slate-900 text-white font-black rounded-2xl">登入</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Admin Edit Modal -->
+    <div id="admin-edit-modal" class="hidden modal-overlay p-4">
+        <div class="modal-content-box max-w-lg w-full p-8 border-t-[12px] border-blue-600 text-center">
+            <h2 class="text-3xl font-black mb-6">修改活動資訊</h2>
+            <div class="space-y-6 mb-8 text-left">
+                <div><label class="block text-slate-500 font-black mb-2 px-1">活動標題</label><input type="text" id="edit-event-title" class="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl outline-none focus:border-blue-500 font-black text-xl"></div>
+                <div class="grid grid-cols-2 gap-4">
+                    <button onclick="document.getElementById('logo-upload-input').click()" class="w-full p-4 bg-blue-50 border-2 border-dashed border-blue-200 text-blue-600 font-black rounded-2xl">更換 Logo</button>
+                    <button onclick="resetSystemCheckIn()" class="w-full p-4 bg-rose-50 border-2 border-dashed border-rose-200 text-rose-600 font-black rounded-2xl">重設所有報到</button>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-4">
+                <button onclick="closeAdminEdit()" class="p-4 font-black border-2 border-slate-100 rounded-2xl">取消</button>
+                <button onclick="saveAdminChanges()" class="p-4 bg-blue-600 text-white font-black rounded-2xl shadow-lg">儲存修改</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confirm Modal -->
+    <div id="confirm-modal" class="hidden modal-overlay p-4">
+        <div class="modal-content-box max-w-lg w-full p-8 border-t-[12px] border-blue-500 text-center">
+            <h2 id="confirm-title" class="text-3xl font-black mb-4">確認操作</h2>
+            <div id="confirm-details" class="bg-slate-50 p-6 rounded-2xl mb-6 text-left space-y-2">
+                <div id="confirm-name" class="text-2xl font-black text-slate-900">---</div>
+                <div class="text-slate-600 font-bold">編號：<span id="confirm-id" class="font-arial-bold">---</span></div>
+                <div class="text-slate-600 font-bold">教會代號：<span id="confirm-code" class="font-arial-bold">---</span></div>
+                <div class="text-slate-600 font-bold">教會：<span id="confirm-church">---</span></div>
+            </div>
+            <div class="grid grid-cols-2 gap-4">
+                <button id="confirm-btn-cancel" class="p-4 font-black border-2 border-slate-100 rounded-2xl">取消</button>
+                <button id="confirm-btn-ok" class="p-4 bg-blue-600 text-white font-black rounded-2xl">確定</button>
+            </div>
+        </div>
+    </div>
+
+    <input type="file" id="file-input" class="hidden" accept=".xlsx, .xls, .json">
+    <input type="file" id="logo-upload-input" class="hidden" accept="image/*">
+
+    <script>
+        const DEFAULT_LOGO = "https://api.dicebear.com/7.x/initials/svg?seed=BCHK";
+        const DB_NAME = 'BCHK_System_DB'; const STORE_NAME = 'AppState'; const ADMIN_CRED = { u: "admin", p: "bchk1938" };
+        let members = []; let searchQuery = ""; let barcodeInputQuery = ""; let dbSearchQuery = ""; let churchSearchQuery = ""; let customLogo = null; let isReaderActive = false; let confirmCallback = null; let currentTab = 'list';
+        let filterStatusValue = "checked"; 
+
+        const Database = {
+            db: null,
+            init() { return new Promise((resolve) => { const req = indexedDB.open(DB_NAME, 1); req.onupgradeneeded = (e) => e.target.result.createObjectStore(STORE_NAME); req.onsuccess = (e) => { this.db = e.target.result; resolve(); }; }); },
+            async save(k, v) { if(!this.db) return; const tx = this.db.transaction([STORE_NAME], 'readwrite'); tx.objectStore(STORE_NAME).put(v, k); },
+            async get(k) { return new Promise((res) => { if(!this.db) return res(null); const req = this.db.transaction([STORE_NAME], 'readonly').objectStore(STORE_NAME).get(k); req.onsuccess = () => res(req.result); }); }
+        };
+
+        const fmt = (v) => String(v).padStart(2,'0');
+
+        function formatDateTimeNoPeriod(ts) {
+            if (!ts) return "--- --- ---";
+            const d = new Date(ts);
+            const y = d.getFullYear();
+            const mo = fmt(d.getMonth() + 1);
+            const da = fmt(d.getDate());
+            const h = fmt(d.getHours());
+            const mi = fmt(d.getMinutes());
+            const s = fmt(d.getSeconds());
+            return `${y}/${mo}/${da} ${h}:${mi}:${s}`;
+        }
+
+        window.onload = async () => {
+            await Database.init(); const state = await Database.get('main_state');
+            if(state) { members = state.members || []; customLogo = state.customLogo || DEFAULT_LOGO; if(state.title) document.getElementById('event-title').innerText = state.title; }
+            else { customLogo = DEFAULT_LOGO; }
+            const logo = document.getElementById('main-logo'); logo.src = customLogo; logo.classList.add('loaded');
+            renderUI(); setInterval(updateClock, 1000); updateClock(); initEvents();
+        };
+
+        function initEvents() {
+            document.getElementById('btn-data-manage').onclick = (e) => { e.stopPropagation(); document.getElementById('data-menu').classList.toggle('show'); };
+            window.onclick = () => document.getElementById('data-menu').classList.remove('show');
+            document.getElementById('tab-list').onclick = () => { currentTab = 'list'; updateTabs(); };
+            document.getElementById('tab-stats').onclick = () => { currentTab = 'stats'; updateTabs(); };
+            document.getElementById('filter-status').onchange = (e) => { filterStatusValue = e.target.value; renderUI(); };
+            const bIn = document.getElementById('barcode-input');
+            bIn.onkeypress = (e) => { if(e.key === 'Enter') handleCheckInInput(); };
+            bIn.oninput = (e) => { barcodeInputQuery = String(e.target.value || "").toLowerCase().trim(); renderUI(); };
+            document.getElementById('search-input').oninput = (e) => { searchQuery = String(e.target.value || "").toLowerCase().trim(); renderUI(); };
+            document.getElementById('church-search-input').oninput = (e) => { churchSearchQuery = String(e.target.value || "").toLowerCase().trim(); renderChurchStats(); };
+            document.getElementById('db-search-input').oninput = (e) => { dbSearchQuery = String(e.target.value || "").toLowerCase().trim(); renderDatabaseTable(); };
+            document.getElementById('btn-activate-reader').onclick = activateReader;
+            document.getElementById('file-input').onchange = handleFileUpload;
+            document.getElementById('confirm-btn-cancel').onclick = closeConfirmModal;
+            document.getElementById('confirm-btn-ok').onclick = executeConfirmAction;
+            const adminPassInput = document.getElementById('admin-pass');
+            document.getElementById('admin-user').onkeydown = (e) => { if(e.key === 'Enter') adminPassInput.focus(); };
+            adminPassInput.onkeydown = (e) => { if(e.key === 'Enter') handleAdminLogin(); };
+            document.getElementById('edit-event-title').onkeydown = (e) => { if(e.key === 'Enter') saveAdminChanges(); };
+            document.getElementById('btn-admin-mode').onclick = openAdminLogin;
+            document.getElementById('main-logo').ondblclick = openAdminLogin;
+            document.getElementById('logo-upload-input').onchange = handleLogoUpload;
+        }
+
+        function executeConfirmAction() { if(confirmCallback) confirmCallback(); closeConfirmModal(); }
+        function closeConfirmModal() { document.getElementById('confirm-modal').classList.add('hidden'); }
+        function openAdminLogin() { document.getElementById('admin-login-modal').classList.remove('hidden'); document.getElementById('admin-user').value = ""; document.getElementById('admin-pass').value = ""; document.getElementById('admin-user').focus(); }
+        function closeAdminLogin() { document.getElementById('admin-login-modal').classList.add('hidden'); }
+        function handleAdminLogin() {
+            const u = document.getElementById('admin-user').value.trim();
+            const p = document.getElementById('admin-pass').value.trim();
+            if (u === ADMIN_CRED.u && p === ADMIN_CRED.p) { closeAdminLogin(); openAdminEdit(); }
+            else { const box = document.querySelector('#admin-login-modal .modal-content-box'); box.style.animation = "shake 0.4s ease-in-out"; setTimeout(() => box.style.animation = "", 400); }
+        }
+        function openAdminEdit() { document.getElementById('admin-edit-modal').classList.remove('hidden'); document.getElementById('edit-event-title').value = document.getElementById('event-title').innerText; document.getElementById('edit-event-title').focus(); }
+        function closeAdminEdit() { document.getElementById('admin-edit-modal').classList.add('hidden'); }
+        function handleLogoUpload(e) {
+            const file = e.target.files[0]; if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => { customLogo = ev.target.result; document.getElementById('main-logo').src = customLogo; Database.save('main_state', { members, title: document.getElementById('event-title').innerText, customLogo }); };
+            reader.readAsDataURL(file);
+        }
+        function openDatabaseView() { document.getElementById('database-modal').classList.add('show'); renderDatabaseTable(); }
+        function closeDatabaseView() { document.getElementById('database-modal').classList.remove('show'); }
+        function renderDatabaseTable() {
+            const body = document.getElementById('db-list-body');
+            const q = dbSearchQuery || "";
+            const filtered = members.filter(m => String(m.name||'').toLowerCase().includes(q) || String(m.id||'').toLowerCase().includes(q) || String(m.churchCode||'').toLowerCase().includes(q) || String(m.churchName||'').toLowerCase().includes(q));
+            body.innerHTML = filtered.map((m, i) => `<tr><td class="p-4 font-mono text-slate-500">${i+1}</td><td class="p-4 font-black">${m.name || ''}</td><td class="p-4 font-arial-bold text-slate-900">${m.id || ''}</td><td class="p-4 font-arial-bold text-slate-900">${m.churchCode || ''}</td><td class="p-4 font-black">${m.churchName || ''}</td><td class="p-4 text-center">${m.checked ? '✅' : '⚪'}</td></tr>`).join('');
+        }
+        function updateTabs() {
+            document.getElementById('tab-list').classList.toggle('active', currentTab === 'list');
+            document.getElementById('tab-stats').classList.toggle('active', currentTab === 'stats');
+            document.getElementById('content-list').classList.toggle('hidden', currentTab !== 'list');
+            document.getElementById('content-stats').classList.toggle('hidden', currentTab !== 'stats');
+            
+            // 切換控制列顯示
+            document.getElementById('list-controls').classList.toggle('hidden', currentTab !== 'list');
+            document.getElementById('stats-controls').classList.toggle('show', currentTab === 'stats');
+            
+            renderUI();
+        }
+        function updateClock() { 
+            const n = new Date();
+            document.getElementById('live-date').innerText = `${n.getFullYear()}/${fmt(n.getMonth()+1)}/${fmt(n.getDate())}`; 
+            document.getElementById('live-time').innerText = `${fmt(n.getHours())}:${fmt(n.getMinutes())}:${fmt(n.getSeconds())}`;
+        }
+        function activateReader() { 
+            isReaderActive = true; const input = document.getElementById('barcode-input');
+            input.disabled = false; input.classList.remove('input-locked'); 
+            input.placeholder = "請使用讀卡機或輸入ID...";
+            document.getElementById('btn-activate-reader').classList.add('hidden'); 
+            document.getElementById('btn-manual-submit').classList.remove('hidden');
+            document.getElementById('scan-icon').classList.add('scan-icon-active', 'text-blue-500'); input.focus();
+        }
+        function handleCheckInInput() { const el = document.getElementById('barcode-input'); if(el.value) { processCheckIn(el.value.trim()); el.value = ""; barcodeInputQuery = ""; renderUI(); } }
+        function processCheckIn(id) {
+            const m = members.find(i => String(i.id) === String(id));
+            if(!m || m.checked) return;
+            m.checked = true; m.timestamp = Date.now();
+            showToastCheckIn(m); Database.save('main_state', { members, title: document.getElementById('event-title').innerText, customLogo }); renderUI();
+        }
+        function showToastCheckIn(member) {
+            const t = document.getElementById('toast');
+            document.getElementById('toast-name').innerText = member.name || "未命名";
+            document.getElementById('toast-id').innerText = member.id || "---";
+            document.getElementById('toast-church').innerText = member.churchName || "---";
+            document.getElementById('toast-code').innerText = member.churchCode || "---";
+            t.classList.remove('opacity-0', 'pointer-events-none');
+            setTimeout(() => t.classList.add('opacity-0', 'pointer-events-none'), 3000);
+        }
+
+        function handleFileUpload(e) {
+            const file = e.target.files[0]; if(!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                try {
+                    if(file.name.endsWith('.json')) { members = JSON.parse(ev.target.result); }
+                    else {
+                        const wb = XLSX.read(ev.target.result, {type:'binary'});
+                        const data = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
+                        members = data.map(r => ({ name: r['姓名'], id: r['編號'], churchCode: r['教會代號'], churchName: r['所屬教會'], checked: false, timestamp: null }));
+                    }
+                    Database.save('main_state', { members, title: document.getElementById('event-title').innerText, customLogo }); renderUI();
+                } catch(err) { console.error("Upload error", err); }
+            };
+            if(file.name.endsWith('.json')) reader.readAsText(file); else reader.readAsBinaryString(file);
+        }
+
+        function resetSystemCheckIn() {
+            if(!confirm("確定要重設所有報到記錄嗎？此動作不可撤銷。")) return;
+            members.forEach(m => { m.checked = false; m.timestamp = null; });
+            Database.save('main_state', { members, title: document.getElementById('event-title').innerText, customLogo });
+            closeAdminEdit(); renderUI();
+        }
+
+        function exportRawData() {
+            const blob = new Blob([JSON.stringify(members, null, 2)], {type: 'application/json'});
+            saveAs(blob, `BCHK_Backup_${Date.now()}.json`);
+        }
+
+        async function exportToWord() {
+            const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, AlignmentType } = docx;
+            const checkedOnes = members.filter(m => m.checked).sort((a,b) => (a.timestamp || 0) - (b.timestamp || 0));
+            const churches = [...new Set(checkedOnes.map(m => m.churchCode))].sort();
+            const now = new Date();
+            
+            const eventTitle = document.getElementById('event-title').innerText;
+            const dateStr = `${now.getFullYear()}-${fmt(now.getMonth()+1)}-${fmt(now.getDate())}`;
+            const timeStr = `${fmt(now.getHours())}-${fmt(now.getMinutes())}-${fmt(now.getSeconds())}`;
+            const fileName = `${eventTitle}_報到統計_${dateStr}_${timeStr}.docx`;
+
+            const reportTimeStrDisplay = formatDateTimeNoPeriod(now.getTime());
+
+            const createHeaderCell = (text) => new TableCell({ children: [new Paragraph({ children: [new TextRun({ text, bold: true, size: 24 })] })], verticalAlign: "center" });
+            const createDataCell = (text) => new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: String(text || ""), size: 24 })] })], verticalAlign: "center" });
+
+            const docChildren = [
+                new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: eventTitle, color: "4A86E8", size: 48, bold: true })], spacing: { after: 200 } }),
+                new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: `報到統計報告 - ${reportTimeStrDisplay}`, size: 24 })], spacing: { after: 400 } }),
+                new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: "總計出席人數 : ", size: 40, bold: true }), new TextRun({ text: checkedOnes.length.toString(), color: "4A86E8", size: 40, bold: true })] }),
+                new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: "總教會出席數 : ", size: 40, bold: true }), new TextRun({ text: churches.length.toString(), color: "008000", size: 40, bold: true })], spacing: { after: 800 } }),
+            ];
+
+            churches.forEach(code => {
+                const churchMembers = checkedOnes.filter(m => m.churchCode === code);
+                const churchName = churchMembers[0]?.churchName || "未知教會";
+                docChildren.push(new Paragraph({ children: [new TextRun({ text: `${code} - ${churchName} (出席: ${churchMembers.length} 人)`, color: "4A86E8", size: 32, bold: true })], spacing: { before: 400, after: 200 } }));
+                docChildren.push(new Table({
+                    width: { size: 100, type: WidthType.PERCENTAGE },
+                    rows: [
+                        new TableRow({ children: [createHeaderCell("序號"), createHeaderCell("姓名"), createHeaderCell("編號 (ID)"), createHeaderCell("教會代碼"), createHeaderCell("報到日期及時間")] }),
+                        ...churchMembers.map((m, idx) => new TableRow({ children: [createDataCell(idx + 1), createDataCell(m.name), createDataCell(m.id), createDataCell(m.churchCode), createDataCell(formatDateTimeNoPeriod(m.timestamp))] })),
+                    ],
+                }));
+            });
+
+            const doc = new Document({ sections: [{ properties: {}, children: docChildren }] });
+            const blob = await Packer.toBlob(doc);
+            saveAs(blob, fileName);
+        }
+
+        function renderUI() {
+            const checkedCount = members.filter(m => m.checked).length;
+            document.getElementById('stat-checked').innerText = checkedCount;
+            const churches = new Set(members.map(m => m.churchCode).filter(c => c));
+            document.getElementById('stat-church-total').innerText = churches.size;
+
+            if(currentTab === 'list') {
+                const body = document.getElementById('list-body');
+                const q = searchQuery || "";
+                let filtered = [];
+                if(filterStatusValue === 'checked') filtered = members.filter(m => m.checked === true);
+                else if(filterStatusValue === 'unchecked') filtered = members.filter(m => m.checked === false);
+                else filtered = [...members];
+                
+                filtered = filtered.filter(m => 
+                    String(m.name||'').toLowerCase().includes(q) || 
+                    String(m.id||'').toLowerCase().includes(q) || 
+                    String(m.churchCode||'').toLowerCase().includes(q) || 
+                    String(m.churchName||'').toLowerCase().includes(q)
+                );
+                
+                if(barcodeInputQuery) filtered = filtered.filter(m => String(m.id).toLowerCase().includes(barcodeInputQuery));
+                if(filterStatusValue === 'checked') filtered.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+
+                body.innerHTML = filtered.map((m, idx) => `
+                    <tr class="${m.checked ? 'bg-emerald-50/40' : 'hover:bg-slate-50'}">
+                        <td class="px-4 py-4 col-idx font-mono text-slate-400">${idx+1}</td>
+                        <td class="px-4 py-4 col-name text-primary-data">${m.name || ''}</td>
+                        <td class="px-4 py-4 col-id font-arial-bold text-dark-data">${m.id || ''}</td>
+                        <td class="px-4 py-4 col-code font-arial-bold text-dark-data">${m.churchCode || ''}</td>
+                        <td class="px-4 py-4 col-church text-church-data">${m.churchName || ''}</td>
+                        <td class="px-4 py-4 col-status">
+                            ${m.checked 
+                                ? '<span class="status-highlight-green">✅ 已報到</span>' 
+                                : '<span class="status-highlight-gray">⚪ 未報到</span>'}
+                        </td>
+                        <td class="px-4 py-4 col-time">
+                            <div class="flex items-center justify-between">
+                                <span class="font-tabular font-arial-bold ${m.checked ? 'text-time-green' : 'text-slate-300'}">
+                                    ${formatDateTimeNoPeriod(m.timestamp)}
+                                </span>
+                                ${m.checked ? `<button onclick="confirmCancelCheckIn('${m.id}')" class="btn-cancel-checkin">撤銷</button>` : ''}
+                            </div>
+                        </td>
+                    </tr>
+                `).join('');
+            } else {
+                renderChurchStats();
+            }
+        }
+
+        function renderChurchStats() {
+            const grid = document.getElementById('church-stats-grid');
+            const map = {};
+            const q = churchSearchQuery || "";
+
+            members.forEach(m => {
+                if(!m.churchCode) return;
+                if(!map[m.churchCode]) map[m.churchCode] = { code: m.churchCode, name: m.churchName, total: 0, checked: 0 };
+                map[m.churchCode].total++;
+                if(m.checked) map[m.churchCode].checked++;
+            });
+
+            let stats = Object.values(map).sort((a,b) => a.code.localeCompare(b.code));
+            
+            if(q) {
+                stats = stats.filter(s => 
+                    String(s.code).toLowerCase().includes(q) || 
+                    String(s.name).toLowerCase().includes(q)
+                );
+            }
+
+            if(stats.length === 0) {
+                grid.innerHTML = `<div class="col-span-full py-12 text-center text-slate-400 font-bold text-xl">找不到符合搜尋條件的教會</div>`;
+                return;
+            }
+
+            grid.innerHTML = stats.map(s => `
+                <div class="simple-church-card">
+                    <span class="code-badge">${s.code}</span>
+                    <div class="church-name" title="${s.name}">${s.name}</div>
+                    <div class="attend-count">
+                        <span class="count-number">${s.checked}</span>
+                        <span class="count-label">人已出席</span>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function confirmCancelCheckIn(id) {
+            const m = members.find(i => String(i.id) === String(id));
+            if(!m) return;
+            document.getElementById('confirm-title').innerText = "確認撤銷報到";
+            document.getElementById('confirm-name').innerText = m.name;
+            document.getElementById('confirm-id').innerText = m.id;
+            document.getElementById('confirm-code').innerText = m.churchCode;
+            document.getElementById('confirm-church').innerText = m.churchName;
+            document.getElementById('confirm-modal').classList.remove('hidden');
+            confirmCallback = () => { m.checked = false; m.timestamp = null; Database.save('main_state', { members, title: document.getElementById('event-title').innerText, customLogo }); renderUI(); };
+        }
+        
+        function saveAdminChanges() {
+            const newTitle = document.getElementById('edit-event-title').value.trim();
+            if (newTitle) { document.getElementById('event-title').innerText = newTitle; Database.save('main_state', { members, title: newTitle, customLogo }); closeAdminEdit(); }
+        }
+    </script>
+</body>
+</html>
